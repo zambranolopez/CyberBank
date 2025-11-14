@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulación Open Banking: Entra ID + Apigee</title>
+    <!-- Carga de Tailwind CSS para estilos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carga de jsPDF para generación de PDF de Auditoría -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Carga de Inter Font -->
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .logo-bla {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #004c99; /* Azul fuerte para BLA */
+            letter-spacing: 2px;
+        }
+        .logo-bank-name {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #004c99;
+            margin-top: -5px;
+        }
+        .logo-cyberbank {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #0d9488; /* Verde azulado para Fintech */
+            text-transform: uppercase;
+        }
+        .tab-active {
+            border-bottom-width: 3px;
+            border-color: #3b82f6; /* blue-500 */
+        }
+        .user-card {
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .user-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 flex flex-col min-h-screen">
+
+    <!-- Contenedor Principal de la Aplicación -->
+    <div id="app-container" class="flex-grow flex items-center justify-center p-4">
+
+        <!-- Área de Mensajes Modales (para simular alerts sin usar window.alert) -->
+        <div id="modal-message" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
+            <div class="bg-white p-6 rounded-xl shadow-2xl max-w-sm w-full transform transition-all">
+                <h3 id="modal-title" class="text-xl font-bold mb-3 text-gray-800"></h3>
+                <p id="modal-content" class="text-gray-600 mb-4"></p>
+                <div class="flex justify-end">
+                    <button onclick="hideModal()" class="px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition duration-150">Cerrar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- VISTAS: Se mostrará una a la vez -->
+        <div id="views-container" class="w-full max-w-5xl bg-white shadow-2xl rounded-2xl flex overflow-hidden">
+            
+            <!-- Panel Lateral Informativo (Visibilidad constante) -->
+            <div id="side-panel" class="hidden md:flex w-1/3 p-8 bg-gray-800 text-white flex-col justify-between">
+                <div>
+                    <h3 class="text-2xl font-bold mb-4 text-teal-400">PILARES DE SEGURIDAD</h3>
+                    <p class="text-sm font-semibold mb-2">Pilar I: Entra ID (Identidad y MFA)</p>
+                    <p class="text-xs text-gray-400 mb-4">Asegura la identidad del usuario y la emisión del Token de Acceso con MFA reforzada, cumpliendo con el estándar OAuth 2.0 y FAPI.</p>
+                    <p class="text-sm font-semibold mb-2">Pilar II: Apigee (Gobernanza y Auditoría)</p>
+                    <p class="text-xs text-gray-400">Realiza la introspección del Token, aplica políticas de seguridad (Rate Limiting) y genera el log de auditoría inmutable para el cumplimiento regulatorio.</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-gray-500">Simulación desarrollada por CyberBank Consultora para BLA.</p>
+                </div>
+            </div>
+
+            <!-- CONTENIDO DINÁMICO (2/3 de ancho) -->
+            <div class="w-full md:w-2/3 p-8 flex flex-col justify-center">
+
+                <!-- 0. PUNTO DE ENTRADA -->
+                <div id="view-entry-point" class="text-center">
+                    <p class="logo-bla mb-1">BLA</p>
+                    <p class="logo-bank-name mb-8">Banco Líder de América</p>
+                    <h1 class="text-3xl font-bold text-gray-800 mb-8">Seleccione su Flujo de Acceso</h1>
+                    <div class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-8">
+                        
+                        <div onclick="startBankSelfServiceFlow()" class="flex-1 p-6 border-4 border-blue-200 rounded-xl bg-blue-50 cursor-pointer hover:bg-blue-100 transition duration-200 shadow-lg">
+                            <svg class="w-12 h-12 text-blue-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                            <h2 class="text-xl font-semibold text-gray-800">Usuario del Banco</h2>
+                            <p class="text-sm text-gray-500 mt-1">Acceso directo a su Banca Digital (Self-Service).</p>
+                        </div>
+                        
+                        <div onclick="toggleView('view-fintech-login')" class="flex-1 p-6 border-4 border-teal-200 rounded-xl bg-teal-50 cursor-pointer hover:bg-teal-100 transition duration-200 shadow-lg">
+                            <svg class="w-12 h-12 text-teal-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
+                            <h2 class="text-xl font-semibold text-gray-800">Usuario Fintech</h2>
+                            <p class="text-sm text-gray-500 mt-1">Inicio de flujo Open Banking (FintechAR TPP).</p>
+                        </div>
+                    </div>
+                    <p id="user-info-hint" class="text-xs text-gray-400 mt-8"></p>
+                </div>
+
+                <!-- 1. Interfaz de la Fintech (FintechAR) - Login (Solo TPP) -->
+                <div id="view-fintech-login" class="hidden flex-col justify-center">
+                    <header class="mb-6">
+                        <p class="logo-cyberbank text-teal-600">CyberBank</p>
+                        <h2 class="text-2xl font-semibold text-gray-800 mt-1">Paso 1: Solicitud de Acceso Open Banking</h2>
+                    </header>
+                    <p class="text-sm text-gray-500 mb-4">Ingrese con sus credenciales de TPP (Fintech) para iniciar el proceso de consentimiento con el cliente.</p>
+                    
+                    <div class="space-y-4">
+                        <input id="fintech-user" type="text" placeholder="Usuario (fintech_user)" value="fintech_user" readonly class="w-full p-3 border border-gray-300 rounded-lg focus:ring-teal-500 focus:border-teal-500 bg-gray-100">
+                        <input id="fintech-password" type="password" placeholder="Contraseña (cyberbank2025)" value="cyberbank2025" readonly class="w-full p-3 border border-gray-300 rounded-lg focus:ring-teal-500 focus:border-teal-500 bg-gray-100">
+                        <button onclick="fintechLogin()" class="w-full py-3 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700 transition duration-200 shadow-md">
+                            Iniciar Sesión Fintech
+                        </button>
+                    </div>
+                    <button onclick="toggleView('view-entry-point')" class="mt-6 text-sm text-gray-500 hover:text-gray-700 transition">← Volver al Punto de Entrada</button>
+                </div>
+
+                <!-- 1.5 Interfaz de la Fintech - Selección de Cliente -->
+                <div id="view-fintech-customer-select" class="hidden flex-col justify-center">
+                    <header class="mb-6">
+                        <p class="logo-cyberbank text-teal-600">CyberBank</p>
+                        <h2 class="text-2xl font-semibold text-gray-800 mt-1">Paso 2: Seleccione el Cliente BLA</h2>
+                    </header>
+                    <p class="text-sm text-gray-500 mb-6">Elija el cliente cuyos datos necesita consultar. Será redirigido al BLA para su **autenticación y consentimiento FAPI**.</p>
+                    
+                    <div class="space-y-4">
+                        <div id="customer-list" class="grid grid-cols-2 gap-4">
+                            <!-- Clientes se generan dinámicamente aquí -->
+                        </div>
+                    </div>
+                    <button onclick="fintechLogout()" class="mt-6 w-full py-3 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 transition duration-200">
+                        Cerrar Sesión Fintech
+                    </button>
+                </div>
+                
+                <!-- 2. Interfaz del Banco (Entra ID Login Simulador) - Utilizada por AMBOS Flujos -->
+                <div id="view-bank-login" class="hidden flex-col justify-center bg-blue-50 p-6 rounded-lg">
+                    <header class="mb-6 text-center">
+                        <p class="logo-bla">BLA</p>
+                        <p class="logo-bank-name mb-4">Banco Líder de América</p>
+                        <h2 id="bank-login-title" class="text-xl font-medium text-gray-700 mt-2"></h2>
+                        <p id="bank-login-subtitle" class="text-sm text-gray-500 mt-1"></p>
+                    </header>
+
+                    <!-- Tabs para Login/Registro -->
+                    <div class="flex border-b border-gray-300 mb-6">
+                        <button id="tab-login" onclick="showBankArea('login')" class="flex-1 py-2 font-semibold text-gray-700 hover:bg-blue-100 transition duration-150 tab-active">
+                            Ingresar
+                        </button>
+                        <button id="tab-register" onclick="showBankArea('register')" class="flex-1 py-2 font-semibold text-gray-700 hover:bg-blue-100 transition duration-150">
+                            Registrarse
+                        </button>
+                    </div>
+
+                    <!-- Área de Login y MFA -->
+                    <div id="bank-login-area" class="space-y-4 mb-6">
+                        <input id="login-username" type="text" placeholder="Usuario (Ej: juan-perez)" class="w-full p-3 border border-gray-300 rounded-lg">
+                        <input id="login-password" type="password" placeholder="Contraseña" class="w-full p-3 border border-gray-300 rounded-lg">
+                        <button onclick="requestMFA()" class="w-full py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition duration-200 shadow-md">
+                            Paso 3: Ingresar y Solicitar SMS
+                        </button>
+                    </div>
+
+                    <!-- Área de Registro (Oculta inicialmente) -->
+                    <div id="bank-register-area" class="space-y-4 mb-6 hidden">
+                        <input id="reg-name" type="text" placeholder="Nombre" class="w-full p-3 border border-gray-300 rounded-lg">
+                        <input id="reg-surname" type="text" placeholder="Apellido" class="w-full p-3 border border-gray-300 rounded-lg">
+                        <p class="text-xs text-gray-500">Su usuario será **nombre-apellido** (Ej: "juan-perez").</p>
+                        <input id="reg-password" type="password" placeholder="Contraseña" class="w-full p-3 border border-gray-300 rounded-lg">
+                        <button onclick="registerUser()" class="w-full py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition duration-200 shadow-md">
+                            Registrar Usuario
+                        </button>
+                    </div>
+
+                    <!-- Área de MFA (Oculta inicialmente) -->
+                    <div id="bank-mfa-area" class="space-y-4 hidden">
+                        <h4 class="font-semibold text-gray-600">Paso 4: Autenticación Multifactor (MFA)</h4>
+                        <p class="text-sm text-red-500 font-medium p-2 bg-red-100 rounded-lg">
+                            Se ha enviado un código de seguridad por SMS simulado: <span class="font-bold">789012</span>
+                        </p>
+                        <input id="mfa-code" type="text" placeholder="Código SMS (789012)" class="w-full p-3 border border-gray-300 rounded-lg">
+                        <button onclick="validateMFA()" class="w-full py-3 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 transition duration-200">
+                            Verificar MFA
+                        </button>
+                    </div>
+                    <button onclick="cancelBankAuth()" class="mt-6 text-sm text-gray-500 hover:text-gray-700 transition">← Cancelar y Volver</button>
+                </div>
+                
+                <!-- 2.5 Interfaz del Banco (Vista de Cuenta) - Flujo Self-Service -->
+                <div id="view-bank-account" class="hidden flex-col justify-center bg-blue-50 p-6 rounded-lg">
+                    <header class="mb-6">
+                        <p class="logo-bla">BLA</p>
+                        <p class="logo-bank-name mb-4">Banco Líder de América</p>
+                        <h2 class="text-3xl font-bold text-gray-800 mt-1">Bienvenido, <span id="ss-account-user" class="text-blue-600"></span></h2>
+                    </header>
+                    
+                    <div class="bg-white p-6 rounded-xl shadow-lg border-l-4 border-blue-500">
+                        <p class="text-lg font-medium text-gray-700 mb-2">Cuenta Corriente #9012345</p>
+                        <p class="text-4xl font-extrabold text-blue-800" id="ss-account-balance">$2,500,000.00 ARS</p>
+                        <p class="text-sm text-gray-500 mt-2">Sus datos están protegidos con MFA reforzada.</p>
+                    </div>
+
+                    <div class="mt-8">
+                        <button onclick="bankUserSelfServiceLogout()" class="w-full py-3 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 transition duration-200">
+                            Cerrar Sesión
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. Interfaz de Consentimiento (FAPI) - Utilizada por Flujo Fintech -->
+                <div id="view-consent" class="hidden flex-col justify-center bg-gray-100 p-6 rounded-lg">
+                    <header class="mb-6 text-center">
+                        <p class="logo-bla">BLA</p>
+                        <p class="logo-bank-name mb-4">Banco Líder de América</p>
+                        <h2 class="text-2xl font-bold text-gray-800 mt-2">Petición de Consentimiento FAPI</h2>
+                    </header>
+                    <div class="bg-white p-6 rounded-xl shadow-lg border border-indigo-200">
+                        <!-- Leyenda de quién da el consentimiento -->
+                        <p class="text-sm text-blue-600 font-bold mb-4 p-2 bg-blue-100 rounded-md">
+                            ¡IMPORTANTE! Usted (<span id="consent-user-display" class="font-extrabold"></span>) es quien autoriza a FintechAR a acceder a sus datos.
+                        </p>
+                        
+                        <p class="text-lg font-semibold mb-3 text-indigo-700">FintechAR (Fintech) solicita acceder a tus datos:</p>
+                        <ul class="list-disc list-inside space-y-2 text-gray-600">
+                            <li>Tu **Nombre Completo** (para identificación).</li>
+                            <li>El **Saldo Actual** de tu Cuenta Corriente.</li>
+                        </ul>
+                        <p class="text-sm mt-4 p-3 bg-yellow-100 border-l-4 border-yellow-500 rounded-md">
+                            *Este consentimiento es **granular** y expira en 60 minutos, cumpliendo con los estándares FAPI.
+                        </p>
+                    </div>
+                    <div class="mt-8 space-y-4">
+                        <button onclick="consentAccepted()" class="w-full py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition duration-200 shadow-md">
+                            Aceptar y Compartir Datos
+                        </button>
+                        <button onclick="consentDenied()" class="w-full py-3 bg-gray-300 text-gray-800 font-bold rounded-lg hover:bg-gray-400 transition duration-200">
+                            Denegar Consentimiento
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4. Interfaz de Resultados (Fintech) - Utilizada por Flujo Fintech -->
+                <div id="view-fintech-data" class="hidden flex-col justify-center">
+                    <header class="mb-6">
+                        <p class="logo-cyberbank text-teal-600">CyberBank</p>
+                        <h2 class="3xl font-bold text-gray-800 mt-1">¡Datos Obtenidos vía API!</h2>
+                    </header>
+
+                    <div class="bg-teal-50 p-6 rounded-xl shadow-lg border-l-4 border-teal-500">
+                        <p class="text-lg font-medium text-gray-700 mb-4">Información del BLA para <span id="data-username" class="font-bold text-teal-700"></span>:</p>
+                        <p class="text-2xl font-extrabold text-teal-800" id="data-balance">...</p>
+                        <p class="text-sm text-gray-500 mt-1">Fuente: API Gateway de BLA (Validación Apigee).</p>
+                        <p class="text-xs text-gray-400 mt-2" id="data-token-display">Token: </p>
+                    </div>
+
+                    <div class="mt-8 space-y-4">
+                        <button onclick="requestDataAgain()" class="w-full py-3 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700 transition duration-200 shadow-md">
+                            Re-solicitar Saldo (Comprueba Token y Apigee)
+                        </button>
+                        <button onclick="fintechLogout()" class="w-full py-3 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 transition duration-200">
+                            Cerrar Sesión Fintech (Generar PDF de Auditoría)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Script de Lógica -->
+    <script>
+        // --- 0. CONFIGURACIÓN GLOBAL Y ESTRUCTURAS DE DATOS ---
+
+        // Simulación de una base de datos temporal (memoria)
+        let USERS = {};
+        // Credenciales de la Fintech (FintechAR) por defecto
+        const FINTECH_CREDENTIALS = { user: "fintech_user", pass: "cyberbank2025" };
+        // Código MFA simulado (SMS Real)
+        const SIMULATED_MFA_CODE = "789012";
+        // Saldo de cuenta ficticio del BLA
+        const BLA_BALANCE = "$2,500,000.00 ARS";
+        // Duración de los modales de redirección/auditoría (en milisegundos)
+        const MODAL_DURATION_MS = 3500; 
+
+        // Estado Global de la Sesión
+        let SESSION_STATE = {
+            isFintechAuthenticated: false,
+            isFintechFlow: false, // Controla si estamos en el flujo OB o Self-Service
+            isUserAuthenticated: false,
+            currentUserName: null,
+            accessToken: null,
+            auditLog: [] // Almacenamiento del log para PDF
+        };
+        
+        // Inicializar usuarios de ejemplo al cargar la página
+        function initializeUsers() {
+            USERS["juan-perez"] = { name: "Juan", surname: "Perez", pass: "perez123", phone: "54911xxxx" };
+            USERS["maria-gomez"] = { name: "Maria", surname: "Gomez", pass: "gomez123", phone: "54911xxxx" };
+            USERS["carlos-rojas"] = { name: "Carlos", surname: "Rojas", pass: "rojas123", phone: "54911xxxx" };
+            USERS["demo-user"] = { name: "Demo", surname: "User", pass: "123456", phone: "54911xxxx" };
+            addAuditLog('SYSTEM', 'Usuarios de ejemplo (Open Banking y Self-Service) cargados.');
+            
+            // Mostrar hint con contraseñas
+            document.getElementById('user-info-hint').innerHTML = `
+                <p class="font-bold text-gray-700">Credenciales de Usuario:</p>
+                <p>juan-perez / **perez123**</p>
+                <p>maria-gomez / **gomez123**</p>
+                <p>demo-user / **123456**</p>
+            `;
+        }
+
+        // --- UTILIDADES DE UI ---
+
+        /** Muestra un mensaje modal en lugar de window.alert */
+        function showModal(title, content) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-content').textContent = content;
+            document.getElementById('modal-message').classList.remove('hidden');
+            document.getElementById('modal-message').classList.add('flex');
+        }
+
+        /** Oculta el mensaje modal */
+        function hideModal() {
+            document.getElementById('modal-message').classList.add('hidden');
+            document.getElementById('modal-message').classList.remove('flex');
+        }
+        
+        /** Reinicia las áreas del formulario de login del banco a su estado inicial */
+        function resetBankAuthView() {
+            // Limpiar campos y ocultar MFA
+            document.getElementById('login-username').value = '';
+            document.getElementById('login-password').value = '';
+            document.getElementById('mfa-code').value = '';
+            
+            document.getElementById('bank-mfa-area').classList.add('hidden');
+            document.getElementById('bank-login-area').classList.remove('hidden');
+            
+            // Volver al tab de Ingresar
+            showBankArea('login');
+        }
+
+        /** Cambia entre vistas y reinicia las áreas específicas */
+        function toggleView(viewId) {
+            const views = ['view-entry-point', 'view-fintech-login', 'view-fintech-customer-select', 'view-bank-login', 'view-consent', 'view-fintech-data', 'view-bank-account'];
+            views.forEach(id => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.classList.add('hidden');
+                }
+            });
+
+            const targetElement = document.getElementById(viewId);
+            if (targetElement) {
+                targetElement.classList.remove('hidden');
+            }
+            
+            // Si vuelve al punto de entrada, limpiar el estado de sesión
+            if (viewId === 'view-entry-point') {
+                SESSION_STATE.isFintechAuthenticated = false;
+                SESSION_STATE.isFintechFlow = false;
+                SESSION_STATE.isUserAuthenticated = false;
+                SESSION_STATE.accessToken = null;
+                SESSION_STATE.currentUserName = null;
+                // Limpiar hint
+                document.getElementById('user-info-hint').classList.remove('hidden');
+            } else {
+                // Ocultar hint de contraseñas si ya se está en un flujo
+                 document.getElementById('user-info-hint').classList.add('hidden');
+            }
+            
+            // Si va a la selección de clientes, cargar la lista
+            if (viewId === 'view-fintech-customer-select') {
+                loadCustomerSelectionList();
+            }
+            
+            // Si va al login del banco, resetear la vista
+            if (viewId === 'view-bank-login') {
+                resetBankAuthView();
+            }
+            
+            // Si va al consentimiento, mostrar el nombre del usuario
+            if (viewId === 'view-consent') {
+                const user = USERS[SESSION_STATE.currentUserName];
+                if (user) {
+                    document.getElementById('consent-user-display').textContent = `${user.name} ${user.surname}`;
+                }
+            }
+        }
+        
+        /** Muestra el área de Login o Registro del BLA y maneja las tabs */
+        function showBankArea(area) {
+            const loginArea = document.getElementById('bank-login-area');
+            const registerArea = document.getElementById('bank-register-area');
+            const mfaArea = document.getElementById('bank-mfa-area');
+            const tabLogin = document.getElementById('tab-login');
+            const tabRegister = document.getElementById('tab-register');
+
+            // Ocultar MFA por si acaso
+            mfaArea.classList.add('hidden');
+            
+            tabLogin.classList.remove('tab-active');
+            tabRegister.classList.remove('tab-active');
+
+            if (area === 'login') {
+                loginArea.classList.remove('hidden');
+                registerArea.classList.add('hidden');
+                tabLogin.classList.add('tab-active');
+            } else if (area === 'register') {
+                loginArea.classList.add('hidden');
+                registerArea.classList.remove('hidden');
+                tabRegister.classList.add('tab-active');
+            }
+        }
+        
+        /** Genera un Token JWT simulado con los claims necesarios para FAPI */
+        function generateJWT(username, mfaSuccess) {
+            // Este es un JWT simple (Base64 URL) simulado: Header.Payload.Signature
+            const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+            const payload = btoa(JSON.stringify({
+                sub: username,
+                iss: "EntraID-BLA",
+                aud: "CyberBank-TPP",
+                exp: Math.floor(Date.now() / 1000) + (60 * 60), // Expira en 1 hora
+                iat: Math.floor(Date.now() / 1000),
+                amr: mfaSuccess ? "mfa" : "pwd", // Authentication Method Reference (Clave FAPI)
+                scope: "account.read balance.read", // Permisos granulares
+            }));
+            const signature = btoa(Math.random().toString(36).substring(2, 15)); // Firma simulada
+            return `${header}.${payload}.${signature}`;
+        }
+        
+        /** Registra una acción en el Log de Auditoría */
+        function addAuditLog(actor, action, details = {}) {
+            const timestamp = new Date().toLocaleString('es-AR', {
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+            });
+            const logEntry = { timestamp, actor, action, details };
+            SESSION_STATE.auditLog.push(logEntry);
+            console.log(`[AUDIT LOG] ${timestamp} - [${actor}] ${action}`, details);
+        }
+
+        // --- 1. LÓGICA DE LA FINTECH (FintechAR TPP) ---
+
+        /** Simula el inicio de sesión de la Fintech */
+        function fintechLogin() {
+            if (!SESSION_STATE.isFintechAuthenticated) {
+                const user = document.getElementById('fintech-user').value;
+                const pass = document.getElementById('fintech-password').value;
+                
+                if (user === FINTECH_CREDENTIALS.user && pass === FINTECH_CREDENTIALS.pass) {
+                    SESSION_STATE.isFintechAuthenticated = true;
+                    addAuditLog('FINTECH', 'Inicio de Sesión TPP Exitoso', { app: user });
+                    toggleView('view-fintech-customer-select');
+                } else {
+                    showModal('Error de Acceso', 'Credenciales de Fintech inválidas.');
+                }
+            } else {
+                toggleView('view-fintech-customer-select');
+            }
+        }
+        
+        /** Genera dinámicamente la lista de clientes a elegir */
+        function loadCustomerSelectionList() {
+            const customerListDiv = document.getElementById('customer-list');
+            customerListDiv.innerHTML = '';
+            
+            // Lista de clientes para Open Banking
+            const obCustomers = ["juan-perez", "maria-gomez", "carlos-rojas", "demo-user"];
+
+            obCustomers.forEach(username => {
+                const user = USERS[username];
+                if (user) {
+                    const card = `
+                        <div class="user-card p-4 border border-teal-300 rounded-lg bg-white shadow-md text-center" onclick="startOpenBankingFlow('${username}')">
+                            <svg class="w-8 h-8 text-teal-600 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m0 0v-2a3 3 0 014.538-2.617M7 20v-2a3 3 0 00-2.356-1.857M12 10l-2 2-4-4"></path></svg>
+                            <p class="font-semibold text-gray-800">${user.name} ${user.surname}</p>
+                            <p class="text-xs text-gray-500">@${username}</p>
+                            <p class="text-xs font-bold text-teal-500 mt-2">Iniciar OB</p>
+                        </div>
+                    `;
+                    customerListDiv.innerHTML += card;
+                }
+            });
+        }
+
+        /** Inicia el flujo de Open Banking para el cliente seleccionado */
+        function startOpenBankingFlow(username) {
+            if (!SESSION_STATE.isFintechAuthenticated) {
+                showModal('Error', 'La Fintech no está autenticada.');
+                toggleView('view-fintech-login');
+                return;
+            }
+            
+            SESSION_STATE.currentUserName = username;
+            SESSION_STATE.isFintechFlow = true; // Activar modo Open Banking
+
+            addAuditLog('FINTECH', 'Inicia Flujo Open Banking con Cliente (Redirección OAuth)', { target_user: username });
+
+            // Configurar la vista de login del banco para Open Banking
+            document.getElementById('bank-login-title').textContent = "Paso 3: Autenticación para Open Banking";
+            document.getElementById('bank-login-subtitle').textContent = `Autenticación Reforzada requerida por FintechAR para @${username}.`;
+            document.getElementById('login-username').value = username; // Precargar el usuario
+
+            // Redirigir al IdP (Entra ID/BLA)
+            showModal('Paso 3: Redirección OAuth 2.0', `CyberBank redirige al usuario **${username}** al BLA (Entra ID) para la autenticación y consentimiento.`);
+            setTimeout(() => {
+                hideModal();
+                toggleView('view-bank-login');
+            }, MODAL_DURATION_MS);
+        }
+        
+        /** Simula el cierre de sesión de la Fintech y genera el reporte PDF */
+        function fintechLogout() {
+            addAuditLog('FINTECH', 'Cierre de Sesión Fintech', { user_ob: SESSION_STATE.currentUserName || 'N/A' });
+            generateAuditPDF();
+            showModal('Sesión Cerrada', 'Su sesión Fintech ha sido terminada. Se ha generado el PDF de Trazabilidad Auditada para fines de cumplimiento.');
+            setTimeout(() => {
+                hideModal();
+                toggleView('view-entry-point');
+            }, MODAL_DURATION_MS);
+        }
+
+        // --- 2. LÓGICA DEL USUARIO Y ENTRA ID (BLA) - AMBOS FLUJOS ---
+
+        /** Inicia el flujo Self-Service del Banco */
+        function startBankSelfServiceFlow() {
+            SESSION_STATE.isFintechFlow = false; // Activar modo Self-Service
+            
+            // Configurar la vista de login del banco para Self-Service
+            document.getElementById('bank-login-title').textContent = "Banca Digital - Ingreso Directo";
+            document.getElementById('bank-login-subtitle').textContent = "Autenticación Reforzada (MFA) para seguridad transaccional.";
+            
+            toggleView('view-bank-login');
+        }
+
+        /** Simula el registro de un nuevo usuario */
+        function registerUser() {
+            const name = document.getElementById('reg-name').value.trim();
+            const surname = document.getElementById('reg-surname').value.trim();
+            const pass = document.getElementById('reg-password').value;
+            const username = `${name.toLowerCase()}-${surname.toLowerCase()}`;
+
+            if (!name || !surname || pass.length < 6) {
+                showModal('Error de Registro', 'Complete todos los campos. La contraseña debe tener al menos 6 caracteres.');
+                return;
+            }
+            if (USERS[username]) {
+                showModal('Error de Registro', `El usuario ${username} ya existe.`);
+                return;
+            }
+
+            USERS[username] = { name, surname, pass, phone: "54911xxxx" };
+            document.getElementById('login-username').value = username;
+            
+            addAuditLog('USER', 'Registro de Nuevo Usuario Exitoso', { username });
+
+            showModal('Registro Exitoso', `Su nombre de usuario es: **${username}**. Ahora se mostrará el formulario de ingreso.`);
+            setTimeout(() => {
+                hideModal();
+                showBankArea('login'); // Vuelve al área de login
+            }, MODAL_DURATION_MS);
+        }
+        
+        /** Simula el primer paso de Entra ID (Contraseña) para ambos flujos. */
+        function requestMFA() {
+            const username = document.getElementById('login-username').value;
+            const password = document.getElementById('login-password').value;
+            const user = USERS[username];
+            const flowType = SESSION_STATE.isFintechFlow ? 'OB' : 'SS';
+
+            if (!user) {
+                showModal('Error de Login', 'Usuario no registrado. Por favor, regístrese.');
+                return;
+            }
+
+            if (user.pass === password) {
+                // Autenticación de primer factor exitosa (Contraseña)
+                SESSION_STATE.currentUserName = username;
+                addAuditLog('ENTRA_ID', `Autenticación de 1er Factor Exitoso (${flowType})`, { username });
+                
+                // Mostrar área de MFA en la misma vista
+                document.getElementById('bank-login-area').classList.add('hidden');
+                document.getElementById('bank-register-area').classList.add('hidden');
+                document.getElementById('bank-mfa-area').classList.remove('hidden');
+
+            } else {
+                addAuditLog('ENTRA_ID', `Autenticación de 1er Factor Fallida (${flowType})`, { username });
+                showModal('Error de Login', 'Contraseña incorrecta del BLA.');
+            }
+        }
+        
+        /** Simula el segundo paso de Entra ID (MFA por SMS) para ambos flujos. */
+        function validateMFA() {
+            const mfaCode = document.getElementById('mfa-code').value;
+            const flowType = SESSION_STATE.isFintechFlow ? 'OB' : 'SS';
+
+            if (mfaCode === SIMULATED_MFA_CODE) {
+                
+                addAuditLog('ENTRA_ID', `Autenticación de 2do Factor (MFA) Exitoso (${flowType})`, { username: SESSION_STATE.currentUserName, method: 'SMS' });
+                
+                if (SESSION_STATE.isFintechFlow) {
+                    // Flujo Open Banking
+                    SESSION_STATE.isUserAuthenticated = true;
+                    // Entra ID genera y emite el Token de Acceso
+                    SESSION_STATE.accessToken = generateJWT(SESSION_STATE.currentUserName, true);
+                    addAuditLog('ENTRA_ID', 'Token de Acceso (JWT) Emitido (OB)', { sub: SESSION_STATE.currentUserName, amr: 'mfa' });
+
+                    // Redirigir a la vista de Consentimiento FAPI
+                    showModal('Paso 5: Token Emitido', 'Entra ID ha emitido un Token de Acceso. Redireccionando a la vista de Consentimiento FAPI.');
+                    setTimeout(() => {
+                        hideModal();
+                        toggleView('view-consent');
+                    }, MODAL_DURATION_MS);
+
+                } else {
+                    // Flujo Self-Service
+                    
+                    // Redirigir a la vista de cuenta
+                    const user = USERS[SESSION_STATE.currentUserName];
+                    document.getElementById('ss-account-user').textContent = user.name + ' ' + user.surname;
+                    toggleView('view-bank-account');
+                }
+
+            } else {
+                addAuditLog('ENTRA_ID', `Validación MFA Fallida (${flowType})`, { username: SESSION_STATE.currentUserName, provided_code: mfaCode });
+                showModal('Error de MFA', 'Código SMS incorrecto. El código simulado es ' + SIMULATED_MFA_CODE);
+            }
+        }
+        
+        /** Cancela la autenticación del banco y vuelve al punto de entrada o selección de cliente */
+        function cancelBankAuth() {
+            if (SESSION_STATE.isFintechFlow) {
+                addAuditLog('USER', 'Autenticación BLA Cancelada (Flujo OB)', { user: SESSION_STATE.currentUserName });
+                toggleView('view-fintech-customer-select');
+            } else {
+                addAuditLog('USER', 'Autenticación BLA Cancelada (Flujo SS)', { user: SESSION_STATE.currentUserName });
+                toggleView('view-entry-point');
+            }
+            // Limpiar el nombre de usuario precargado
+            document.getElementById('login-username').value = '';
+        }
+
+        // --- 3. LÓGICA DE CONSENTIMIENTO Y ACCESO A DATOS (FAPI) - SOLO FL. FINTECH ---
+        
+        /** El usuario acepta el consentimiento granular */
+        function consentAccepted() {
+            addAuditLog('USER', 'Consentimiento FAPI Aceptado (Granular)', { scopes: 'account.read balance.read' });
+            
+            // Simulación de TPP recibiendo el token y solicitando el dato
+            requestDataFromBLA(SESSION_STATE.accessToken, SESSION_STATE.currentUserName);
+        }
+
+        /** El usuario deniega el consentimiento */
+        function consentDenied() {
+            addAuditLog('USER', 'Consentimiento FAPI Denegado', { username: SESSION_STATE.currentUserName });
+            showModal('Acceso Denegado', 'El acceso a los datos del BLA ha sido denegado por el usuario. Redirigiendo a Fintech.');
+            setTimeout(() => {
+                hideModal();
+                toggleView('view-fintech-customer-select'); // Vuelve a la selección de cliente
+            }, MODAL_DURATION_MS);
+        }
+        
+        /** Simula el acceso a la API del BLA, pasando por Apigee */
+        function requestDataFromBLA(token, username) {
+            // El TPP (CyberBank) usa el Token de Acceso.
+            addAuditLog('FINTECH', 'Solicitud de Saldo al BLA API Gateway', { token_prefix: token.substring(0, 10) });
+
+            // **Pilar II: APIGEE - Validación de Gobernanza**
+            const apigeeResponse = Apigee_API_Gateway.processRequest(token, username);
+
+            if (apigeeResponse.status === 200) {
+                // Éxito: Mostrar resultado en la interfaz Fintech
+                document.getElementById('data-username').textContent = username;
+                document.getElementById('data-balance').textContent = apigeeResponse.data;
+                document.getElementById('data-token-display').textContent = `Token: ${token.substring(0, 30)}...`;
+                toggleView('view-fintech-data');
+            } else {
+                // Fallo de seguridad o token
+                showModal('Error de API Gateway', `El acceso falló. Código: ${apigeeResponse.status}. Mensaje: ${apigeeResponse.message}`);
+                setTimeout(() => {
+                    hideModal();
+                    toggleView('view-fintech-customer-select');
+                }, MODAL_DURATION_MS);
+            }
+        }
+        
+        /** Simula una nueva solicitud de datos (usando el mismo token) */
+        function requestDataAgain() {
+            if (!SESSION_STATE.accessToken) {
+                showModal('Error', 'No hay un Token de Acceso activo.');
+                return;
+            }
+            addAuditLog('FINTECH', 'Re-solicitud de Saldo', { user: SESSION_STATE.currentUserName });
+            // Simula una nueva llamada a Apigee con el token existente
+            requestDataFromBLA(SESSION_STATE.accessToken, SESSION_STATE.currentUserName);
+        }
+
+
+        // --- 4. LÓGICA DE FLUJO SELF-SERVICE (SOLO USUARIO BANCO) ---
+
+        function bankUserSelfServiceLogout() {
+            addAuditLog('USER', 'Cierre de Sesión Self-Service', { username: SESSION_STATE.currentUserName });
+            showModal('Sesión Cerrada', 'Ha cerrado sesión de su Banca Digital exitosamente.');
+            setTimeout(() => {
+                hideModal();
+                toggleView('view-entry-point');
+            }, MODAL_DURATION_MS);
+        }
+
+        // --- 5. MÓDULOS DE SERVICIO (Simulación) ---
+
+        const Apigee_API_Gateway = {
+            processRequest: function(token, username) {
+                // 1. Validación del Token (Introspección simulada)
+                if (!token || !token.startsWith('eyJ')) { // JWT starts with Base64 'eyJ'
+                    this.logAudit('APIGEE', 'Token Inválido (Formato/Firma)', { token_prefix: (token || 'N/A').substring(0, 10) });
+                    return { status: 401, message: 'Token Inválido o Expirado.' };
+                }
+
+                // 2. Aplicación de Políticas de Seguridad (Rate Limiting)
+                // 15% de probabilidad de fallo para demostrar la función de Apigee
+                if (Math.random() < 0.15) {
+                    this.logAudit('APIGEE', 'FALLA: Rate Limiting Activado', { user: username });
+                    return { status: 429, message: 'Límite de Tasa Excedido (Apigee Política).' };
+                }
+
+                // 3. Acceso al Core Bancario (BLA)
+                this.logAudit('APIGEE', 'Acceso al Core Bancario (BLA) Exitoso', { user: username, token_prefix: token.substring(0, 10) });
+                return { status: 200, data: `Saldo de Cuenta Corriente: **${BLA_BALANCE}**` };
+            },
+
+            logAudit: function(actor, action, details = {}) {
+                addAuditLog(actor, action, details);
+            }
+        };
+
+        // --- 6. LÓGICA DE GENERACIÓN DE PDF (TRAZABILIDAD AUDITADA) ---
+        
+        function generateAuditPDF() {
+            if (typeof window.jspdf === 'undefined') {
+                showModal('Error PDF', 'La biblioteca jsPDF no se cargó correctamente.');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            let y = 15;
+            const lineHeight = 7;
+            const margin = 10;
+            const pageWidth = doc.internal.pageSize.getWidth();
+
+            // Título
+            doc.setFontSize(18);
+            doc.setFont('helvetica', 'bold');
+            doc.text("Reporte de Trazabilidad Auditada - CyberBank", margin, y);
+            y += lineHeight;
+            
+            // Subtítulo
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Sesión: ${SESSION_STATE.isFintechFlow ? 'Open Banking' : 'Fintech'} | Target: ${SESSION_STATE.currentUserName || 'N/A'}`, margin, y);
+            y += lineHeight * 2;
+            
+            // Título de la tabla
+            doc.setFontSize(10);
+            doc.setFont('helvetica', 'bold');
+            doc.text("Timestamp", margin, y);
+            doc.text("Actor", margin + 35, y);
+            doc.text("Acción Registrada", margin + 70, y);
+            doc.line(margin, y + 1, pageWidth - margin, y + 1); // Línea divisoria
+            y += lineHeight;
+
+            // Contenido del Log
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+
+            SESSION_STATE.auditLog.forEach(log => {
+                if (y > doc.internal.pageSize.getHeight() - 20) {
+                    doc.addPage();
+                    y = margin;
+                    doc.setFontSize(10);
+                    doc.setFont('helvetica', 'bold');
+                    doc.text("Timestamp", margin, y);
+                    doc.text("Actor", margin + 35, y);
+                    doc.text("Acción Registrada", margin + 70, y);
+                    doc.line(margin, y + 1, pageWidth - margin, y + 1);
+                    y += lineHeight;
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(8);
+                }
+
+                const detailsString = Object.keys(log.details).length > 0 ? 
+                    `(${Object.entries(log.details).map(([key, val]) => `${key}:${val}`).join(', ')})` : '';
+                
+                const actionText = `${log.action} ${detailsString}`;
+                
+                doc.text(log.timestamp, margin, y);
+                doc.text(log.actor, margin + 35, y);
+                
+                // Usar splitTextToSize para manejar líneas largas
+                const splitText = doc.splitTextToSize(actionText, pageWidth - margin - 70);
+                doc.text(splitText, margin + 70, y);
+
+                y += (splitText.length * lineHeight);
+            });
+            
+            // Guardar el PDF
+            doc.save(`Auditoria_CyberBank_Flujo_${SESSION_STATE.isFintechFlow ? 'OB' : 'SS'}_${new Date().toISOString().slice(0, 10)}.pdf`);
+        }
+
+        // --- INICIALIZACIÓN ---
+        window.onload = () => {
+            initializeUsers();
+            // Iniciar en la vista de selección de flujo
+            toggleView('view-entry-point');
+            // Asegurar que el side panel esté visible
+            document.getElementById('side-panel').classList.remove('hidden');
+        };
+    </script>
+</body>
+</html>
